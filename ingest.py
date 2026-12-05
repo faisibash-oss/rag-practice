@@ -14,6 +14,22 @@ Run this whenever you add or change files in docs/:
 import glob
 import os
 
+
+def _use_hf_offline_if_cached() -> None:
+    """Skip Hugging Face's online update check when the embedding model is
+    already cached (saves startup time). Must run before sentence_transformers
+    is imported, because huggingface_hub reads HF_HUB_OFFLINE at import time.
+    On a fresh machine the model isn't cached, so it can still be downloaded."""
+    hub_cache = os.environ.get("HF_HUB_CACHE") or os.path.join(
+        os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface")),
+        "hub",
+    )
+    if os.path.isdir(os.path.join(hub_cache, "models--sentence-transformers--all-MiniLM-L6-v2")):
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
+
+_use_hf_offline_if_cached()
+
 import chromadb
 from sentence_transformers import SentenceTransformer
 

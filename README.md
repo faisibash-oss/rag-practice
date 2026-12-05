@@ -27,8 +27,10 @@ RAG has two phases:
    model, find the stored chunks whose vectors are most similar, and pass
    those chunks + the question to an LLM to generate a grounded answer.
 
-The `docs/` folder in this repo has more detail on each concept — it's
-also the sample content this pipeline is built to search over.
+The `docs/` folder holds the content this pipeline searches over: the
+GEO (Generative Engine Optimization) scoring rubric used by
+aireadypage.com, which describes how a web page is scored on 18 criteria
+for how likely AI engines are to cite it.
 
 ## How this pipeline works, step by step
 
@@ -75,8 +77,11 @@ your question ──► chat.py ────────┤
 2. The question is embedded with the *same* embedding model used during
    ingestion (this consistency matters — embeddings from different
    models aren't comparable).
-3. Chroma returns the top 4 most similar chunks.
-4. Those chunks are inserted into a prompt alongside your question and
+3. Chroma returns the 4 nearest chunks by **L2 distance** (lower = more
+   similar). Any chunk farther than the cutoff (`MAX_DISTANCE`, default
+   1.5) is dropped. If no chunk is left, `chat.py` says it couldn't find
+   relevant content and doesn't call Claude at all.
+4. The remaining chunks are inserted into a prompt alongside your question and
    sent to Claude, with a system prompt instructing it to answer only
    from the provided context.
 5. Claude's answer streams back to the terminal.
@@ -145,19 +150,32 @@ runs use the cached copy and are much faster.
 python chat.py
 ```
 
-Type a question and press Enter. Ask something like *"What is RAG?"* or
-*"How does chunking work?"* — the answers should be grounded in the
-placeholder docs. Press `Ctrl+C` to quit.
+Type a question and press Enter. Ask something like *"How is a page
+scored, and what are the scoring bands?"* or *"What does fix_owner
+mean?"* — the answers should be grounded in the docs and cite their
+source files. Ask something the docs don't cover (*"What is
+aireadypage's refund policy?"*) and it should say so instead of
+guessing. Press `Ctrl+C` to quit.
+
+Options:
+
+- `--show-chunks` prints each retrieved chunk's source file and L2
+  distance (and whether it was kept or dropped) before the answer.
+- `--max-distance 1.4` overrides the relevance cutoff for that run.
+
+Once the embedding model is cached, both scripts set `HF_HUB_OFFLINE=1`
+automatically so startup skips Hugging Face's online update check.
 
 ## Adding your own content
 
-The `docs/` folder currently contains placeholder content about RAG
-concepts, so you can verify the pipeline works end-to-end before adding
-real material. To use your own documents:
+To search your own documents instead of the GEO rubric:
 
 1. Add or replace `.md` files in `docs/`.
 2. Re-run `python ingest.py` to rebuild the vector store.
-3. Run `python chat.py` and ask questions about the new content.
+3. Run `python chat.py --show-chunks` with a few questions the docs
+   answer and a few they don't, and check that `MAX_DISTANCE` in
+   `chat.py` still separates them. The right cutoff depends on your
+   content.
 
 Only Markdown (`.md`) files are picked up by `ingest.py` — to support
 other formats (PDF, plain text, etc.), you'd extend `load_documents()` in
@@ -178,14 +196,17 @@ rag-practice/
 ## Notes on design choices
 
 - **Chunking** is done with simple paragraph-aware fixed-size splitting
-  (no external chunking library) — see `docs/how-chunking-works.md` for
-  why chunk size and overlap matter.
+  (no external chunking library): ~1000-character chunks with a
+  150-character overlap, so an idea split across a chunk boundary isn't
+  lost.
 - **Chroma runs embedded/local** (`PersistentClient`), not as a separate
   server — good for prototyping and small-to-medium document sets. For
   larger scale, Chroma can also run as a standalone server, or you could
   swap in another vector store (Pinecone, Qdrant, pgvector, etc.) without
   changing the rest of the pipeline.
-- **Retrieval is unranked beyond cosine similarity** — no re-ranking
-  step. For a small, focused document set like this one, similarity
+- **Retrieval ranks by L2 distance only** (Chroma's default), with a
+  fixed distance cutoff and no re-ranking step. The embedding model
+  outputs normalized vectors, so this gives the same order as cosine
+  similarity would. For a small, focused document set like this one, similarity
   search alone is usually good enough; larger or noisier corpora often
   benefit from adding a re-ranking model on top of the initial retrieval.

@@ -5,6 +5,8 @@ to be read, understood, and cited by AI engines — ChatGPT, Perplexity,
 Google AI Overviews, and similar systems — when they answer a user's
 question.
 
+This rubric is the scoring system used by aireadypage.com.
+
 A GEO analysis scores a page against 18 criteria, each worth 0-10 points.
 Non-local businesses are scored out of a maximum of 150 (15 applicable
 criteria). Local businesses are scored out of 180, since three additional
